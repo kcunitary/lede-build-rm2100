@@ -108,6 +108,13 @@ jobs:
             echo "::warning::download 阶段未在 25 分钟内跑完，继续进入编译"
           du -sh dl; ls dl | wc -l
 
+      - name: Build tools and toolchain
+        run: |
+          cd lede
+          # 单独跑 target/linux/compile 时 host 工具（m4/flex 等）不会自动就位
+          make -j$(nproc) tools/compile toolchain/compile V=s > toolchain.log 2>&1 || {
+            echo "::error::host 工具链编译失败"; tail -120 toolchain.log; exit 1; }
+
       - name: Build kernel
         run: |
           cd lede
