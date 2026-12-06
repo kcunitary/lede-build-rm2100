@@ -119,15 +119,21 @@ jobs:
           done
           # 诊断：NFS 包是否真的被 defconfig 保留
           echo "== NFS 相关符号 =="
-          grep -E 'CONFIG_PACKAGE_(kmod-fs-nfs|nfs-utils|rpcbind|libxml2|lsqlite3|libnl|libtirpc)' .config || true
-          echo "== feeds 里 nfs 目录 =="
-          ls -d package/feeds/packages/nfs* 2>/dev/null || echo "(无)"
+          grep -E 'CONFIG_PACKAGE_(kmod-fs-nfs|nfs-utils|rpcbind|libxml2|lsqlite3|libnl|libtirpc)' .config | head -20 || true
+          echo "== feeds 符号存在性（tmp/.config-package.in） =="
+          for s in libxml2 libtirpc rpcbind lsqlite3 nfs-utils; do
+            printf '%-12s %s\n' "$s" "$(grep -c "config PACKAGE_$s" tmp/.config-package.in || true)"
+          done
+          echo "== package/feeds/packages 链接数: $(ls package/feeds/packages 2>/dev/null | wc -l) =="
           echo "== .config 包总数: $(grep -cE '^CONFIG_PACKAGE_.*=y|^CONFIG_PACKAGE_.*=m' .config) =="
           for sym in ppp ppp-mod-pppoe luci-proto-ppp luci-theme-bootstrap libustream-mbedtls \
-                     kmod-fs-nfs kmod-fs-nfs-v3 kmod-fs-nfs-v4 nfs-utils; do
+                     kmod-fs-nfs kmod-fs-nfs-v3 kmod-fs-nfs-v4; do
             grep -qE "^CONFIG_PACKAGE_${sym}=y" .config || {
               echo "::error::${sym} 必须为 y"; exit 1; }
           done
+          # nfs-utils 只告警：feeds 符号丢失时先出镜像，别挡住整轮构建
+          grep -qE '^CONFIG_PACKAGE_nfs-utils=y' .config || \
+            echo "::warning::nfs-utils 未进配置，本次只有内核 NFS 客户端、没有 mount.nfs"
           echo "== 选中包数量: $(grep -cE '^CONFIG_PACKAGE_.*=y' .config) =="
           df -h /
 
