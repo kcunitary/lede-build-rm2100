@@ -88,6 +88,12 @@ jobs:
           if grep -qE '^CONFIG_PACKAGE_(kmod-mt7615d|mt_wifi)=y' .config; then
             echo "::error::闭源无线被误开启"; exit 1
           fi
+          # 4 MiB 内核分区：debug/btf/ftrace 会把 kernel.bin 顶到 4.5 MB 以上
+          for sym in KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF KERNEL_FTRACE; do
+            if grep -qE "^CONFIG_${sym}=y" .config; then
+              echo "::error::${sym} 被 defconfig 重新打开，kernel 会超 4 MiB"; exit 1
+            fi
+          done
           df -h /
 
       - name: Download sources
@@ -104,7 +110,15 @@ jobs:
         run: |
           cd lede
           set -o pipefail
-          make -j$(nproc) V=s > build.log 2>&1 || { echo "::error::编译失败"; tail -150 build.log; exit 1; }
+          make -j$(nproc) V=s > build.log 2>&1 || {
+            echo "::error::编译失败"
+            echo "--- 内核中间产物大小 ---"
+            ls -l build_dir/target-*/linux-*/vmlinux* 2>/dev/null | awk '{print $5, $9}'
+            cd build_dir/target-*/linux-*/ 2>/dev/null && du -sh vmlinux 2>/dev/null
+            cd - >/dev/null
+            tail -150 build.log
+            exit 1
+          }
           echo "== 产物 =="; ls -lh bin/targets/ramips/mt7621/
 
       - name: Collect boot logs on failure
