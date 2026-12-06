@@ -17,6 +17,8 @@ on:
 env:
   LEDE_REPO: https://github.com/coolsnowwolf/lede
   LEDE_COMMIT: 4d966b61c4dcc86db32c983a6ac1656b8be9f2f3
+  # 镜像预算：精简版目标 rootfs < 8 MiB（当前 D2 预期 6–7 MiB）
+  ROOTFS_BUDGET: 8388608
 
 jobs:
   build:
@@ -45,7 +47,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential libncurses5-dev zlib1g-dev gawk \
             gcc-multilib flex git gettext libssl-dev xsltproc rsync unzip wget \
-            python3 python3-pyelftools swig bc time
+            python3 python3-pyelftools swig bc time p7zip-full
 
       - name: Fetch lede source
         run: |
@@ -62,10 +64,20 @@ jobs:
       - name: Inject .config and patches
         run: |
           cp .config lede/.config
-          if [ -d patches ] && ls patches/*.patch >/dev/null 2>&1; then
-            cp patches/*.patch lede/tools/cmake/patches/
-            echo "injected: $(ls patches/*.patch)"
-          fi
+          shopt -s nullglob
+          for p in patches/*.patch; do
+            case "$p" in
+              # cmake 源码补丁走 lede 自带的 tools/cmake/patches 机制
+              *cmake*|*-ghs-*)
+                cp "$p" lede/tools/cmake/patches/ ;;
+              *)
+                ( cd lede && git apply -v "$GITHUB_WORKSPACE/$p" ) ;;
+            esac
+          done
+          echo "injected: $(ls patches/*.patch | tr '\n' ' ')"
+          # 精简默认包集必须真打上
+          grep -q 'luci-app-ssr-plus' lede/include/target.mk && {
+            echo "::error::171 补丁没打上，DEFAULT_PACKAGES.router 仍含 ssr-plus"; exit 1; }
 
       - name: Cache downloads
         uses: actions/cache@v4
@@ -96,6 +108,17 @@ jobs:
             fi
           done
           grep -E "CONFIG_KERNEL_(FTRACE|KPROBES|KALLSYMS)" .config || true
+          # D2 精简自检：代理栈与第三方主题必须为关，PPPoE 与默认主题必须为开
+          for sym in xray-core luci-app-ssr-plus luci-theme-design; do
+            if grep -qE "^CONFIG_PACKAGE_${sym}=y" .config; then
+              echo "::error::${sym} 不该出现在 D2 精简配置里"; exit 1
+            fi
+          done
+          for sym in ppp ppp-mod-pppoe luci-proto-ppp luci-theme-bootstrap libustream-mbedtls; do
+            grep -qE "^CONFIG_PACKAGE_${sym}=y" .config || {
+              echo "::error::${sym} 必须为 y"; exit 1; }
+          done
+          echo "== 选中包数量: $(grep -cE '^CONFIG_PACKAGE_.*=y' .config) =="
           df -h /
 
       - name: Download sources
@@ -140,6 +163,49 @@ jobs:
             exit 1
           }
           echo "== 产物 =="; ls -lh bin/targets/ramips/mt7621/
+
+      - name: Image budget report
+        if: success()
+        run: |
+          set -e
+          D="$RUNNER_TEMP/imgsz"; rm -rf "$D"; mkdir -p "$D"
+          T=$(ls "$GITHUB_WORKSPACE"/lede/bin/targets/ramips/mt7621/*-squashfs-sysupgrade.bin)
+          echo "image: $(basename "$T")"
+          tar xf "$T" -C "$D"
+          S=$(ls -d "$D"/sysupgrade-*)
+          K=$(stat -c %s "$S/kernel"); R=$(stat -c %s "$S/root")
+          echo "kernel: $K bytes ($(awk -v b=$K 'BEGIN{printf "%.2f", b/1048576}') MiB)"
+          echo "rootfs: $R bytes ($(awk -v b=$R 'BEGIN{printf "%.2f", b/1048576}') MiB)"
+          echo "total : $((K+R)) bytes ($(awk -v b=$((K+R)) 'BEGIN{printf "%.2f", b/1048576}') MiB)"
+          echo "## 最大的 15 个包（按解包后文件字节）"
+          7z x -y -o"$D/x" "$S/root" > /dev/null
+          python3 - "$D/x" <<'PY'
+          import glob, os, sys
+          base = sys.argv[1]; rows = []
+          for lf in glob.glob(base + '/usr/lib/opkg/info/*.list'):
+              pkg = os.path.basename(lf)[:-5]; tot = 0
+              for line in open(lf, encoding='utf-8', errors='replace'):
+                  p = line.strip()
+                  if not p: continue
+                  fp = os.path.join(base, p.lstrip('/'))
+                  try:
+                      st = os.lstat(fp)
+                      if not os.path.islink(fp): tot += st.st_size
+                  except OSError: pass
+              rows.append((tot, pkg))
+          rows.sort(reverse=True)
+          print(f'包数 {len(rows)}，解包合计 {sum(r[0] for r in rows)/1048576:.1f} MiB')
+          for sz, p in rows[:15]: print(f'{sz/1048576:8.2f} MiB  {p}')
+          PY
+          M=$(ls "$GITHUB_WORKSPACE"/lede/bin/targets/ramips/mt7621/*.manifest)
+          echo "## manifest 里的敏感包"
+          grep -E '^(xray-core|luci-app-ssr-plus|shadowsocks)' "$M" || echo "(无)"
+          if grep -qE '^(xray-core|luci-app-ssr-plus|shadowsocks)' "$M"; then
+            echo "::error::代理栈仍在镜像里"; exit 1
+          fi
+          if [ "$R" -ge "$ROOTFS_BUDGET" ]; then
+            echo "::error::rootfs $R ≥ 预算 $ROOTFS_BUDGET"; exit 1
+          fi
 
       - name: Collect boot logs on failure
         if: failure()
