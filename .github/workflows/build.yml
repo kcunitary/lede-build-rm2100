@@ -154,6 +154,8 @@ jobs:
           path: |
             lede/bin/targets/ramips/mt7621/*.bin
             lede/bin/targets/ramips/mt7621/*.itb
+            lede/bin/targets/ramips/mt7621/*.manifest
+            lede/bin/targets/ramips/mt7621/version.buildinfo
             lede/bin/targets/ramips/mt7621/sha256sums
             lede/bin/targets/ramips/mt7621/profiles.json
             LEDE_COMMIT.txt
