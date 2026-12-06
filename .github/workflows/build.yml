@@ -1,0 +1,117 @@
+name: build-rm2100
+
+on:
+  workflow_dispatch:
+    inputs:
+      lede_commit:
+        description: 'coolsnowwolf/lede commit SHA (空则用默认固定值)'
+        required: false
+        default: ''
+  push:
+    branches: [ main ]
+    paths:
+      - '.config'
+      - 'patches/**'
+      - '.github/workflows/build.yml'
+
+env:
+  LEDE_REPO: https://github.com/coolsnowwolf/lede
+  LEDE_COMMIT: 4d966b61c4dcc86db32c983a6ac1656b8be9f2f3
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout build config
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          echo "== before =="; df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+                      /usr/local/lib/node_modules /usr/share/swift /opt/az \
+                      /usr/lib/jvm /usr/local/.ghcup
+          sudo apt-get clean
+          echo "== after =="; df -h /
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libncurses5-dev zlib1g-dev gawk \
+            gcc-multilib flex git gettext libssl-dev xsltproc rsync unzip wget \
+            python3 python3-pyelftools swig bc time
+
+      - name: Fetch lede source
+        run: |
+          SHA="${{ github.event.inputs.lede_commit }}"
+          [ -z "$SHA" ] && SHA="$LEDE_COMMIT"
+          echo "building lede @ $SHA"
+          mkdir lede && cd lede
+          git init -q
+          git remote add origin "$LEDE_REPO"
+          git fetch --depth 1 origin "$SHA"
+          git checkout -q FETCH_HEAD
+          echo "$SHA" > ../LEDE_COMMIT.txt
+
+      - name: Inject .config and patches
+        run: |
+          cp .config lede/.config
+          if [ -d patches ] && ls patches/*.patch >/dev/null 2>&1; then
+            cp patches/*.patch lede/tools/cmake/patches/
+            echo "injected: $(ls patches/*.patch)"
+          fi
+
+      - name: Cache downloads
+        uses: actions/cache@v4
+        with:
+          path: lede/dl
+          key: dl-${{ hashFiles('.config') }}
+          restore-keys: dl-
+
+      - name: Feeds update
+        run: cd lede && ./scripts/feeds update -a && ./scripts/feeds install -a
+
+      - name: Defconfig
+        run: |
+          cd lede
+          make defconfig
+          # 关键项自检：目标板、HNAT、开源无线、闭源无线必须为关
+          grep -E '^CONFIG_TARGET_ramips_mt7621_DEVICE_xiaomi_redmi-router-ac2100=y' .config
+          grep -E '^CONFIG_PACKAGE_kmod-mediatek-hnat=y' .config
+          grep -E '^CONFIG_PACKAGE_kmod-mt7615e=y' .config
+          if grep -qE '^CONFIG_PACKAGE_(kmod-mt7615d|mt_wifi)=y' .config; then
+            echo "::error::闭源无线被误开启"; exit 1
+          fi
+          df -h /
+
+      - name: Download sources
+        run: cd lede && make -j$(nproc) download V=s
+
+      - name: Compile
+        run: |
+          cd lede
+          set -o pipefail
+          make -j$(nproc) V=s > build.log 2>&1 || { echo "::error::编译失败"; tail -150 build.log; exit 1; }
+          echo "== 产物 =="; ls -lh bin/targets/ramips/mt7621/
+
+      - name: Collect boot logs on failure
+        if: failure()
+        run: |
+          cd lede
+          tail -300 build.log 2>/dev/null | grep -nE "Error|error:|failed" | tail -40 || true
+
+      - name: Upload images
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm2100-images-${{ github.run_number }}
+          path: |
+            lede/bin/targets/ramips/mt7621/*.bin
+            lede/bin/targets/ramips/mt7621/*.itb
+            lede/bin/targets/ramips/mt7621/sha256sums
+            lede/bin/targets/ramips/mt7621/profiles.json
+            LEDE_COMMIT.txt
+          if-no-files-found: error
+          retention-days: 90

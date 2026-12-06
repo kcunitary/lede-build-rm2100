@@ -1,0 +1,10 @@
+--- a/Source/cmake.cxx
++++ b/Source/cmake.cxx
+@@ -130,5 +130,6 @@
+ // NOTE: the __linux__ macro is predefined on Android host too, but
+ // main CMakeLists.txt filters out this generator by host name.
+-#if (defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32)
++#if ((defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32)) && \
++  !defined(CMAKE_BOOTSTRAP)
+ #  include "cmGlobalGhsMultiGenerator.h"
+ #endif
