@@ -22,6 +22,9 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
+    concurrency:
+      group: build-rm2100
+      cancel-in-progress: true
 
     steps:
       - name: Checkout build config
@@ -88,7 +91,14 @@ jobs:
           df -h /
 
       - name: Download sources
-        run: cd lede && make -j$(nproc) download V=s
+        run: |
+          cd lede
+          # 加硬超时：某些上游镜像会 TCP 挂死且没有 connect timeout，
+          # 超时就放弃，缺的包交给编译阶段按需下载（那里会明确报错）
+          export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
+          timeout -k 30 1500 make -j4 download V=s || \
+            echo "::warning::download 阶段未在 25 分钟内跑完，继续进入编译"
+          du -sh dl; ls dl | wc -l
 
       - name: Compile
         run: |
