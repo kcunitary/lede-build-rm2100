@@ -117,6 +117,12 @@ jobs:
               echo "::error::${sym} 不该出现在 D2 精简配置里"; exit 1
             fi
           done
+          # 诊断：NFS 包是否真的被 defconfig 保留
+          echo "== NFS 相关符号 =="
+          grep -E 'CONFIG_PACKAGE_(kmod-fs-nfs|nfs-utils|rpcbind|libxml2|lsqlite3|libnl|libtirpc)' .config || true
+          echo "== feeds 里 nfs 目录 =="
+          ls -d package/feeds/packages/nfs* 2>/dev/null || echo "(无)"
+          echo "== .config 包总数: $(grep -cE '^CONFIG_PACKAGE_.*=y|^CONFIG_PACKAGE_.*=m' .config) =="
           for sym in ppp ppp-mod-pppoe luci-proto-ppp luci-theme-bootstrap libustream-mbedtls \
                      kmod-fs-nfs kmod-fs-nfs-v3 kmod-fs-nfs-v4 nfs-utils; do
             grep -qE "^CONFIG_PACKAGE_${sym}=y" .config || {
