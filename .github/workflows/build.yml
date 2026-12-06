@@ -75,9 +75,12 @@ jobs:
             esac
           done
           echo "injected: $(ls patches/*.patch | tr '\n' ' ')"
-          # 精简默认包集必须真打上
-          grep -q 'luci-app-ssr-plus' lede/include/target.mk && {
-            echo "::error::171 补丁没打上，DEFAULT_PACKAGES.router 仍含 ssr-plus"; exit 1; }
+          # 精简默认包集必须真打上（正向判据，避免 grep 无匹配时脚本自杀）
+          grep -q 'dnsmasq-full firewall4 nftables-json ppp ppp-mod-pppoe' lede/include/target.mk || {
+            echo "::error::171 补丁没打上，DEFAULT_PACKAGES.router 未被裁剪"; exit 1; }
+          if grep -q 'luci-app-ssr-plus' lede/include/target.mk; then
+            echo "::error::DEFAULT_PACKAGES.router 仍含 luci-app-ssr-plus"; exit 1
+          fi
 
       - name: Cache downloads
         uses: actions/cache@v4
