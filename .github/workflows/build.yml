@@ -88,12 +88,14 @@ jobs:
           if grep -qE '^CONFIG_PACKAGE_(kmod-mt7615d|mt_wifi)=y' .config; then
             echo "::error::闭源无线被误开启"; exit 1
           fi
-          # 4 MiB 内核分区：debug/btf/ftrace 会把 kernel.bin 顶到 4.5 MB 以上
-          for sym in KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF KERNEL_FTRACE; do
+          # 4 MiB 内核分区：DEBUG_INFO/BTF 会把 kernel.bin 顶到 4.5 MB 以上
+          # （FTRACE/KPROBES 会被 Kconfig 里的 select 链拉回来，不作为硬性判据）
+          for sym in KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF; do
             if grep -qE "^CONFIG_${sym}=y" .config; then
               echo "::error::${sym} 被 defconfig 重新打开，kernel 会超 4 MiB"; exit 1
             fi
           done
+          grep -E "CONFIG_KERNEL_(FTRACE|KPROBES|KALLSYMS)" .config || true
           df -h /
 
       - name: Download sources
@@ -106,6 +108,19 @@ jobs:
             echo "::warning::download 阶段未在 25 分钟内跑完，继续进入编译"
           du -sh dl; ls dl | wc -l
 
+      - name: Build kernel
+        run: |
+          cd lede
+          make -j$(nproc) target/linux/compile V=s > kernel.log 2>&1 || { tail -120 kernel.log; exit 1; }
+          echo "== 内核中间产物 =="
+          ls -l build_dir/target-*/linux-*/vmlinux 2>/dev/null | awk '{print $5, $9}'
+          ls -l build_dir/target-*/linux-*/vmlinux.bin 2>/dev/null | awk '{print $5, $9}'
+          VB=$(ls build_dir/target-*/linux-*/vmlinux.bin 2>/dev/null | head -1)
+          if [ -n "$VB" ]; then
+            echo "== 压缩后预估（内核分区上限 4194304）=="
+            echo "lzma: $(lzma -9 -c "$VB" 2>/dev/null | wc -c)  xz: $(xz -9 -c "$VB" 2>/dev/null | wc -c)  gzip: $(gzip -9 -c "$VB" 2>/dev/null | wc -c)"
+          fi
+
       - name: Compile
         run: |
           cd lede
@@ -114,8 +129,6 @@ jobs:
             echo "::error::编译失败"
             echo "--- 内核中间产物大小 ---"
             ls -l build_dir/target-*/linux-*/vmlinux* 2>/dev/null | awk '{print $5, $9}'
-            cd build_dir/target-*/linux-*/ 2>/dev/null && du -sh vmlinux 2>/dev/null
-            cd - >/dev/null
             tail -150 build.log
             exit 1
           }
