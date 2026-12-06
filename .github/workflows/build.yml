@@ -17,8 +17,8 @@ on:
 env:
   LEDE_REPO: https://github.com/coolsnowwolf/lede
   LEDE_COMMIT: 4d966b61c4dcc86db32c983a6ac1656b8be9f2f3
-  # 镜像预算：精简版目标 rootfs < 8 MiB（当前 D2 预期 6–7 MiB）
-  ROOTFS_BUDGET: 8388608
+  # 镜像预算：精简版 + NFS client 目标 rootfs < 10 MiB（预期 7–8.5 MiB）
+  ROOTFS_BUDGET: 10485760
 
 jobs:
   build:
@@ -117,7 +117,8 @@ jobs:
               echo "::error::${sym} 不该出现在 D2 精简配置里"; exit 1
             fi
           done
-          for sym in ppp ppp-mod-pppoe luci-proto-ppp luci-theme-bootstrap libustream-mbedtls; do
+          for sym in ppp ppp-mod-pppoe luci-proto-ppp luci-theme-bootstrap libustream-mbedtls \
+                     kmod-fs-nfs kmod-fs-nfs-v3 kmod-fs-nfs-v4 nfs-utils; do
             grep -qE "^CONFIG_PACKAGE_${sym}=y" .config || {
               echo "::error::${sym} 必须为 y"; exit 1; }
           done

@@ -26,6 +26,7 @@ Redmi AC2100（RM2100）自编译 OpenWrt 构建配置，用 GitHub Actions 出�
 | TLS 库 | 只用 mbedTLS（`libustream-mbedtls` + `wpad-basic-mbedtls`），不装 OpenSSL |
 | 不含 | **全套代理栈**（`xray-core` / `luci-app-ssr-plus` / `microsocks` / `dns2tcp` / `ipt2socks` / `nping`）、iptables 旧栈、DDNS、UPnP、vsftpd、vlmcsd、WOL、ARP 绑定、定时重启、第三方主题、BPF/XDP 模块 |
 | 保留 | `nlbwmon`（按主机流量统计）、`ethtool` / `htop` / `tcpdump-mini`（排障）、`ip-tiny`、`ubi-utils`（sysupgrade 必需） |
+| NFS 客户端 | `kmod-fs-nfs` + `kmod-fs-nfs-v3` + `kmod-fs-nfs-v4` + `nfs-utils` + `rpcbind`（含 v3 的 portmap），可挂 NAS 共享 |
 
 默认包集在 `patches/171-lean-default-packages.patch` 里改：lede 的
 `include/target.mk` 把整套 luci 应用 + `iptables` + `ipset` + `curl` + `kmod-sched-*`
@@ -40,8 +41,8 @@ Redmi AC2100（RM2100）自编译 OpenWrt 构建配置，用 GitHub Actions 出�
 | 组成 | D1（原配置） | D2（精简） |
 |---|---|---|
 | kernel | 3,849,379 B（3.67 MiB） | 不变（同内核配置） |
-| rootfs squashfs | 23,137,280 B（22.07 MiB） | 目标 < 8 MiB（预期 6–7） |
-| sysupgrade tar | 26.99 MB | 预期 ~10 MB |
+| rootfs squashfs | 23,137,280 B（22.07 MiB） | 目标 < 10 MiB（精简 6–7 + NFS ~1.5–2） |
+| sysupgrade tar | 26.99 MB | 预期 ~12 MB |
 
 D1 的 rootfs 里 `xray-core` 一个包就占 11.61 MiB（整体 53%），且熵 8.00 压不动——这是这次精简的唯一主因。
 
@@ -83,7 +84,7 @@ block-mount kmod-tun default-settings luci luci-proto-ipv6 luci-app-nlbwmon ca-c
 - `KERNEL_DEBUG_INFO` / `_BTF` 必须为 `not set`（否则 kernel 超 4 MiB）
 - `xray-core` / `luci-app-ssr-plus` / `luci-theme-design` 必须为关，
   `ppp` / `ppp-mod-pppoe` / `luci-proto-ppp` / `luci-theme-bootstrap` / `libustream-mbedtls` 必须为 `y`
-- 产物 rootfs 必须 < 8 MiB，manifest 里不许出现代理包
+- 产物 rootfs 必须 < 10 MiB，manifest 里不许出现代理包
 - 每次构建打印 kernel/rootfs 实际字节数与最大的 15 个包
 
 ## 刷机前提
