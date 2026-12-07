@@ -17,8 +17,8 @@ on:
 env:
   LEDE_REPO: https://github.com/coolsnowwolf/lede
   LEDE_COMMIT: 4d966b61c4dcc86db32c983a6ac1656b8be9f2f3
-  # 镜像预算：精简版 + NFS client 目标 rootfs < 10 MiB（预期 7–8.5 MiB）
-  ROOTFS_BUDGET: 10485760
+  # 镜像预算：精简版 + NFS client 目标 rootfs < 12 MiB（无 NFS 实测 8.62 MiB）
+  ROOTFS_BUDGET: 12582912
 
 jobs:
   build:
@@ -60,6 +60,29 @@ jobs:
           git fetch --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
           echo "$SHA" > ../LEDE_COMMIT.txt
+
+      - name: Pin feeds to known-good commits
+        run: |
+          cd lede
+          python3 - <<'PY'
+          pins = {
+            'packages': 'ebf77af5ce221e140ee4eb5f1dba3705aaf2df45',
+            'luci': '959a9306fd56e3d9e5329bc6c712fa558b53e79b',
+            'routing': '2d0f967bd6bd95d4c0d3c330e4713e79d75b4c54',
+            'telephony': 'd3bcb153813b1ff34b3dd0f1bf0dc913984f2921',
+            'helloworld': 'b719f6272b8980be760da46b7cc324b892863f7b',
+            'video': '3a27d96d3b65355df0f25d5bd30d9795f477c717',
+          }
+          out = []
+          for line in open('feeds.conf.default'):
+              parts = line.strip().split()
+              if len(parts) >= 3 and parts[0] == 'src-git' and parts[1] in pins:
+                  url = parts[2].split(';')[0].split('^')[0] + '^' + pins[parts[1]]
+                  line = ' '.join(parts[:2] + [url]) + '\n'
+              out.append(line)
+          open('feeds.conf.default', 'w').writelines(out)
+          print(open('feeds.conf.default').read())
+          PY
 
       - name: Inject .config and patches
         run: |
@@ -131,9 +154,9 @@ jobs:
             grep -qE "^CONFIG_PACKAGE_${sym}=y" .config || {
               echo "::error::${sym} 必须为 y"; exit 1; }
           done
-          # nfs-utils 只告警：feeds 符号丢失时先出镜像，别挡住整轮构建
-          grep -qE '^CONFIG_PACKAGE_nfs-utils=y' .config || \
-            echo "::warning::nfs-utils 未进配置，本次只有内核 NFS 客户端、没有 mount.nfs"
+          # NFS 全套是硬要求（feeds 已 pin，符号漂移不应再发生）
+          grep -qE '^CONFIG_PACKAGE_nfs-utils=y' .config || {
+            echo "::error::nfs-utils 必须为 y，mount.nfs 缺失会导致 NFS 挂不上"; exit 1; }
           echo "== 选中包数量: $(grep -cE '^CONFIG_PACKAGE_.*=y' .config) =="
           df -h /
 

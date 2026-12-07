@@ -10,7 +10,10 @@ Redmi AC2100（RM2100）自编译 OpenWrt 构建配置，用 GitHub Actions 出�
 - `patches/` —— 需要打进源码树的本地补丁
 - `.github/workflows/build.yml` —— 云端编译流程
 
-源码在 workflow 里按**固定 commit** 拉取 `coolsnowwolf/lede`，保证可复现。
+源码在 workflow 里按**固定 commit** 拉取 `coolsnowwolf/lede`，6 个 feeds 也在
+`Pin feeds` 步骤里钉死到已知可用的 commit。原因：feeds 更新后同一符号会出现
+两份定义（`nfs-utils` 2 个、`libxml2` 3 个），`make defconfig` 会把 `.config` 里
+显式写的 `=y` 悄悄改成 `not set`，包数 259→243，NFS  userspace 全部丢失。
 
 ## 方案定义（D2 精简版）
 
@@ -41,8 +44,8 @@ Redmi AC2100（RM2100）自编译 OpenWrt 构建配置，用 GitHub Actions 出�
 | 组成 | D1（原配置） | D2（精简） |
 |---|---|---|
 | kernel | 3,849,379 B（3.67 MiB） | 不变（同内核配置） |
-| rootfs squashfs | 23,137,280 B（22.07 MiB） | 目标 < 10 MiB（精简 6–7 + NFS ~1.5–2） |
-| sysupgrade tar | 26.99 MB | 预期 ~12 MB |
+| rootfs squashfs | 23,137,280 B（22.07 MiB） | 9,037,824 B（8.62 MiB，缺 nfs-utils），钉住 feeds 后预期 ~10 MiB |
+| sysupgrade tar | 26.99 MB | 12,872,789 B（12.28 MB，缺 nfs-utils） |
 
 D1 的 rootfs 里 `xray-core` 一个包就占 11.61 MiB（整体 53%），且熵 8.00 压不动——这是这次精简的唯一主因。
 
@@ -84,7 +87,7 @@ block-mount kmod-tun default-settings luci luci-proto-ipv6 luci-app-nlbwmon ca-c
 - `KERNEL_DEBUG_INFO` / `_BTF` 必须为 `not set`（否则 kernel 超 4 MiB）
 - `xray-core` / `luci-app-ssr-plus` / `luci-theme-design` 必须为关，
   `ppp` / `ppp-mod-pppoe` / `luci-proto-ppp` / `luci-theme-bootstrap` / `libustream-mbedtls` 必须为 `y`
-- 产物 rootfs 必须 < 10 MiB，manifest 里不许出现代理包
+- 产物 rootfs 必须 < 12 MiB，manifest 里不许出现代理包
 - 每次构建打印 kernel/rootfs 实际字节数与最大的 15 个包
 
 ## 刷机前提
