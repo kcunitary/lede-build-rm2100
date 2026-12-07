@@ -43,11 +43,14 @@ Redmi AC2100（RM2100）自编译 OpenWrt 构建配置，用 GitHub Actions 出�
 
 | 组成 | D1（原配置） | D2（精简） |
 |---|---|---|
-| kernel | 3,849,379 B（3.67 MiB） | 不变（同内核配置） |
-| rootfs squashfs | 23,137,280 B（22.07 MiB） | 9,037,824 B（8.62 MiB，缺 nfs-utils），钉住 feeds 后预期 ~10 MiB |
-| sysupgrade tar | 26.99 MB | 12,872,789 B（12.28 MB，缺 nfs-utils） |
+| kernel | 3,849,379 B（3.67 MiB） | 3,829,248 B（3.65 MiB） |
+| rootfs squashfs | 23,137,280 B（22.07 MiB） | 9,984,000 B（9.52 MiB） |
+| sysupgrade tar | 26.99 MB | 13,825,109 B（13.19 MB） |
 
 D1 的 rootfs 里 `xray-core` 一个包就占 11.61 MiB（整体 53%），且熵 8.00 压不动——这是这次精简的唯一主因。
+D2 实测 238 包，解包合计 35.0 MiB；相对 D1 的 25.74 MiB 总镜像省了 12.6 MiB（-49%），
+相对 Padavan 15.39 MB 小 14%。`nfs-utils` 与 `mount.nfs` 已在 manifest 和 squashfs 里核实。
+剩余大头是 `libopenssl3` 5.23 MiB + `libstdcpp6` 2.02 MiB（解包），还能再省约 1.8 MiB。
 
 对比现有 Padavan `RM2100_3.4.3.9-099_20261022.trx`：15.39 MB（kernel 3.83 + rootfs 14.01，
 其中闭源无线驱动 5.5 MiB、samba/aria2/minidlna 约 2.2 MiB；tailscaled 不在镜像里，在 RWFS）。
