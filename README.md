@@ -104,6 +104,19 @@ nfs-utils 2.8.3 默认开启 `nfsdctl`（NFS **服务端**控制工具），conf
 - 产物 rootfs 必须 < 12 MiB，manifest 里不许出现代理包
 - 每次构建打印 kernel/rootfs 实际字节数与最大的 15 个包
 
+## 离线验证（2026-12-07 实测）
+
+在 x86_64 宿主机上用 `qemu-user-static` + chroot 对 D2 镜像做了两层验证，均通过：
+
+- **L0 静态**：uImage header/data CRC 一致；UBI 86 个 PEB（79 数据 + 2 layout + 5 预留）连续；
+  `sha256sums` 9 项全对；238 包依赖闭包 0 未解析；405 个 ELF 的 `NEEDED` 库 0 缺失；
+  board.d 里 ac2100 的 WAN/LAN 口划分正确；`mtkhnat.ko`/`mt76*.ko`/`nfs.ko` 齐全；无代理残留。
+- **L2 功能**：宿主机起 NFS server，在 chroot 里用**镜像自己的** `/sbin/mount.nfs`（MIPS 二进制）
+  分别以 `vers=4` 和 `vers=3` 挂载 `127.0.0.1:/srv/nfstest`，都成功读到测试文件内容，
+  挂完已清理，宿主 `/etc/exports` 与 nfs-server/rpcbind 已恢复原状。
+
+验证脚本：`~/.hermes/cache/scratch/verify_l0.py`（scratch 会被清理，长期保留请另存）。
+
 ## 刷机前提
 
 RM2100 在 Padavan 下的分区是 `Kernel` / `RootFS` / `Firmware_Stub`，
