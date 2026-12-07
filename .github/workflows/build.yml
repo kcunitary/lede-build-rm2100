@@ -107,6 +107,14 @@ jobs:
           if grep -q 'luci-app-ssr-plus' lede/include/target.mk; then
             echo "::error::DEFAULT_PACKAGES.router 仍含 luci-app-ssr-plus"; exit 1
           fi
+          # RM2100 单 GMAC + HNAT 补丁自检
+          grep -q 'mtketh-max-gmac = <1>;' lede/target/linux/ramips/dts/mt7621_xiaomi_router-ac2100.dtsi || {
+            echo "::error::173 补丁未生效：mt7621_xiaomi_router-ac2100.dtsi 缺少单 GMAC HNAT 配置"; exit 1; }
+          if grep -q '&gmac1' lede/target/linux/ramips/dts/mt7621_xiaomi_router-ac2100.dtsi; then
+            echo "::error::173 补丁未生效：dtsi 仍残留 &gmac1"; exit 1
+          fi
+          grep -q 'lan1=2 lan2=3 lan3=4 wan=0' lede/target/linux/ramips/mt7621/base-files/lib/ramips-switch.sh || {
+            echo "::error::173 补丁未生效：ramips-switch.sh 未切到 wan=0"; exit 1; }
 
       - name: Cache downloads
         uses: actions/cache@v4
