@@ -91,7 +91,7 @@ jobs:
           for p in patches/*.patch; do
             case "$p" in
               # feeds 补丁要在 feeds update/install 之后打
-              172-*)
+              patches/172-*)
                 echo "defer $(basename "$p") to feed-patch step" ;;
               # cmake 源码补丁走 lede 自带的 tools/cmake/patches 机制
               *cmake*|*-ghs-*)
