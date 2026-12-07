@@ -69,8 +69,11 @@ D1 的 rootfs 里 `xray-core` 一个包就占 11.61 MiB（整体 53%），且熵
 
 ```
 dnsmasq-full firewall4 nftables-json ppp ppp-mod-pppoe odhcp6c odhcpd-ipv6only
-block-mount kmod-tun default-settings luci luci-proto-ipv6 luci-app-nlbwmon ca-certificates
+block-mount kmod-tun default-settings luci luci-proto-ipv6 luci-app-nlbwmon ca-certificates nfs-utils rpcbind kmod-fs-nfs kmod-fs-nfs-v3 kmod-fs-nfs-v4
 ```
+
+NFS 也直接写进 `DEFAULT_PACKAGES.router`：只靠 `.config` 里的 `=y` 不可靠，CI 上会被
+`defconfig` 悄悄改成 `not set`（实测从未解释清楚，但默认包列表是稳定的注入路径）。
 
 ## 用法
 

@@ -1,5 +1,5 @@
 diff --git a/include/target.mk b/include/target.mk
-index 309f2002..9cd66f39 100644
+index 309f2002..32903496 100644
 --- a/include/target.mk
 +++ b/include/target.mk
 @@ -53,13 +53,10 @@ DEFAULT_PACKAGES.nas:=\
@@ -15,7 +15,7 @@ index 309f2002..9cd66f39 100644
 -	kmod-sched-core kmod-sched-bpf kmod-xdp-sockets-diag kmod-veth
 +	dnsmasq-full firewall4 nftables-json ppp ppp-mod-pppoe odhcp6c odhcpd-ipv6only \
 +	block-mount kmod-tun default-settings luci luci-proto-ipv6 \
-+	luci-app-nlbwmon ca-certificates
++	luci-app-nlbwmon ca-certificates nfs-utils rpcbind kmod-fs-nfs kmod-fs-nfs-v3 kmod-fs-nfs-v4
 +
  
  ifneq ($(DUMP),)
