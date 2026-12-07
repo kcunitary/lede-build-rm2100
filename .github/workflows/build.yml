@@ -90,6 +90,9 @@ jobs:
           shopt -s nullglob
           for p in patches/*.patch; do
             case "$p" in
+              # feeds 补丁要在 feeds update/install 之后打
+              172-*)
+                echo "defer $(basename "$p") to feed-patch step" ;;
               # cmake 源码补丁走 lede 自带的 tools/cmake/patches 机制
               *cmake*|*-ghs-*)
                 cp "$p" lede/tools/cmake/patches/ ;;
@@ -114,6 +117,17 @@ jobs:
 
       - name: Feeds update
         run: cd lede && ./scripts/feeds update -a && ./scripts/feeds install -a
+
+      - name: Apply feed patches
+        run: |
+          cd lede
+          for p in "$GITHUB_WORKSPACE"/patches/172-*.patch; do
+            [ -e "$p" ] || continue
+            git apply -v "$p"
+          done
+          grep -q -- '--disable-nfsdctl' feeds/packages/net/nfs-kernel-server/Makefile || {
+            echo "::error::172 补丁没打上"; exit 1; }
+          echo "feed patches applied"
 
       - name: Defconfig
         run: |
