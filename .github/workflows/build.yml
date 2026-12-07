@@ -197,7 +197,7 @@ jobs:
           make -j$(nproc) V=s > build.log 2>&1 || {
             echo "::error::编译失败"
             echo "--- 内核中间产物大小 ---"
-            ls -l build_dir/target-*/linux-*/vmlinux* 2>/dev/null | awk '{print $5, $9}'
+            ls -l build_dir/target-*/linux-*/vmlinux* 2>/dev/null | awk '{print $5, $9}' || true
             tail -150 build.log
             exit 1
           }

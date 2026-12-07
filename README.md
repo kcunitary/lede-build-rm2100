@@ -75,6 +75,14 @@ block-mount kmod-tun default-settings luci luci-proto-ipv6 luci-app-nlbwmon ca-c
 NFS 也直接写进 `DEFAULT_PACKAGES.router`：只靠 `.config` 里的 `=y` 不可靠，CI 上会被
 `defconfig` 悄悄改成 `not set`（实测从未解释清楚，但默认包列表是稳定的注入路径）。
 
+`patches/172-nfs-utils-disable-nfsdctl.patch`
+
+nfs-utils 2.8.3 默认开启 `nfsdctl`（NFS **服务端**控制工具），configure 无条件要求
+`readline` 和 `libnl-3.0` 的 pkg-config 文件，而 lede 树里没有 `readline` 包 →
+编译在 `configure: error: Package requirements (readline) were not met` 挂掉。
+补丁给 **target** 的 `CONFIGURE_ARGS` 加 `--disable-nfsdctl`（host 参数本来就有），
+客户端 `mount.nfs` 不受影响。对应上游 Makefile 行：`feeds/packages/net/nfs-kernel-server/Makefile`。
+
 ## 用法
 
 1. Actions → `build-rm2100` → `Run workflow`（可填别的 lede commit SHA）

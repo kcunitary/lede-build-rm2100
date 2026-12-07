@@ -1,0 +1,10 @@
+--- a/feeds/packages/net/nfs-kernel-server/Makefile
++++ b/feeds/packages/net/nfs-kernel-server/Makefile
+@@ -106,6 +106,7 @@ endif
+ CONFIGURE_ARGS += \
+ 	--disable-caps \
+ 	--disable-gss \
++	--disable-nfsdctl \
+ 	--disable-nfsdcld \
+ 	--disable-nfsdcltrack \
+ 	--enable-shared \
